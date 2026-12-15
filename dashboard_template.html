@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Synthetic fleet risk benchmark</title>
+  <style>
+    :root { color-scheme: light; font: 16px/1.5 system-ui, sans-serif; color: #203044; background: #eff3f7; }
+    body { margin: 0 auto; max-width: 72rem; padding: clamp(1rem, 4vw, 3.5rem); }
+    h1 { margin: 0; font-size: clamp(1.8rem, 4.5vw, 3rem); line-height: 1.12; }
+    h2 { margin: 1.75rem 0 .7rem; font-size: 1.23rem; }
+    a { color: #145289; }
+    header { padding-bottom: 1rem; border-bottom: 1px solid #becbd9; }
+    .filters { display: flex; flex-wrap: wrap; gap: .75rem 1.25rem; margin: 1.3rem 0; }
+    label { display: grid; gap: .25rem; font-weight: 600; }
+    select { font: inherit; min-width: 12rem; padding: .48rem; background: #fff; color: #203044; border: 1px solid #637791; border-radius: 6px; }
+    :focus-visible { outline: 3px solid #206fa8; outline-offset: 3px; }
+    .panels { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 29rem), 1fr)); gap: 1.25rem; }
+    .table-wrap { overflow-x: auto; background: #fff; border: 1px solid #cbd6e2; border-radius: 8px; }
+    table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+    th, td { padding: .6rem .75rem; text-align: left; border-bottom: 1px solid #e1e8f0; }
+    thead { background: #e4edf6; }
+    tbody tr:last-child > * { border-bottom: 0; }
+    figure { margin: 1.25rem 0; padding: .75rem; background: #fff; border: 1px solid #cbd6e2; border-radius: 8px; }
+    img { display: block; width: 100%; height: auto; }
+    .detail { color: #465a72; font-size: .92rem; }
+    summary { cursor: pointer; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Synthetic fleet risk benchmark</h1>
+    <p id="scenario"></p>
+    <a href="report.json">Open run report</a>
+  </header>
+  <main>
+    <div class="filters">
+      <label>Held-out site <select id="site"></select></label>
+      <label>Model <select id="model"></select></label>
+    </div>
+    <p id="sample" role="status"></p>
+    <div class="panels">
+      <section>
+        <h2>Future-period performance</h2>
+        <div class="table-wrap">
+          <table aria-label="Future-period performance"><tbody id="metrics"></tbody></table>
+        </div>
+      </section>
+      <section>
+        <h2>Input and score drift</h2>
+        <div class="table-wrap">
+          <table aria-label="Input and score drift">
+            <thead><tr><th scope="col">Measure</th><th scope="col">Reference mean</th><th scope="col">Test mean</th><th scope="col">Distance</th></tr></thead>
+            <tbody id="drift"></tbody>
+          </table>
+        </div>
+        <p class="detail">Jensen–Shannon distance runs from 0 for identical binned distributions to 1 for disjoint distributions. Score drift uses calibrated XGBoost.</p>
+      </section>
+    </div>
+    <h2>Reliability by probability bin</h2>
+    <div class="table-wrap">
+      <table aria-label="Reliability by probability bin">
+        <thead><tr><th scope="col">Interval</th><th scope="col">Rows</th><th scope="col">Mean predicted</th><th scope="col">Observed rate</th></tr></thead>
+        <tbody id="reliability"></tbody>
+      </table>
+    </div>
+    <h2>Across all held-out sites</h2>
+    <details>
+      <summary>Open reliability and TreeSHAP plots</summary>
+      <figure><img src="reliability.png" alt="Six held-out-site reliability plots"></figure>
+      <figure><img src="tree-shap.png" alt="Mean absolute feature contributions in raw log-odds"></figure>
+    </details>
+  </main>
+  <script id="benchmark" type="application/json">{{BENCHMARK_JSON}}</script>
+  <script>
+    const run = JSON.parse(document.getElementById("benchmark").textContent);
+    const siteSelect = document.getElementById("site");
+    const modelSelect = document.getElementById("model");
+    const number = new Intl.NumberFormat("en", { maximumFractionDigits: 4 });
+    const percent = new Intl.NumberFormat("en", { style: "percent", maximumFractionDigits: 2 });
+    const models = {
+      training_rate: "Training prevalence", logistic: "Logistic regression",
+      xgboost_raw: "Raw XGBoost", xgboost_calibrated: "Calibrated XGBoost"
+    };
+    const features = {
+      hours_7d: "Motion hours", impacts_7d: "Recorded impacts",
+      age: "Age (years)", temperature: "Temperature (°C)"
+    };
+    const show = (value, format = number) => value == null ? "—" : format.format(value);
+    function fill(id, rows) {
+      const body = document.getElementById(id);
+      body.replaceChildren();
+      for (const row of rows) {
+        const tr = body.insertRow();
+        const label = document.createElement("th");
+        label.scope = "row";
+        label.textContent = row[0];
+        tr.appendChild(label);
+        for (const value of row.slice(1)) tr.insertCell().textContent = value;
+      }
+    }
+    function render() {
+      const site = run.sites.find(item => item.site === siteSelect.value);
+      const model = site.models[modelSelect.value];
+      document.getElementById("sample").textContent =
+        `${number.format(site.test.rows)} future vehicle-days · ${site.test.events} events · ${percent.format(site.test_prevalence)} event rate`;
+      fill("metrics", [
+        ["Average precision", show(model.average_precision)], ["ROC AUC", show(model.roc_auc)],
+        ["Brier score", show(model.brier)], ["Expected calibration error", show(model.ece)],
+        ["Review rate", show(model.review?.review_rate, percent)],
+        ["Review precision", show(model.review?.precision, percent)],
+        ["Review recall", show(model.review?.recall, percent)]
+      ]);
+      const drift = Object.entries(site.drift.features).map(([name, value]) => [features[name], value, number]);
+      drift.push(["Calibrated probability", site.drift.calibrated_probability, percent]);
+      fill("drift", drift.map(([label, data, format]) => [
+        label, show(data.reference_mean, format), show(data.current_mean, format),
+        show(data.jensen_shannon_distance)
+      ]));
+      fill("reliability", model.reliability.map(bin => [
+        `${percent.format(bin.left)}–${percent.format(bin.right)}`, number.format(bin.rows),
+        percent.format(bin.mean_probability), percent.format(bin.observed_rate)
+      ]));
+    }
+    document.getElementById("scenario").textContent =
+      `${run.vehicles} vehicles · ${run.days} days · seed ${run.seed} · ${run.late_change ? "late site change" : "control"}`;
+    for (const site of run.sites) siteSelect.add(new Option(site.site.replaceAll("_", " "), site.site));
+    for (const [key, label] of Object.entries(models)) modelSelect.add(new Option(label, key));
+    siteSelect.value = "cross_dock";
+    modelSelect.value = "xgboost_calibrated";
+    siteSelect.addEventListener("change", render);
+    modelSelect.addEventListener("change", render);
+    render();
+  </script>
+</body>
+</html>

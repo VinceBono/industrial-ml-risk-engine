@@ -20,8 +20,19 @@ python shift_benchmark.py --no-late-change --output artifacts/control
 ```
 
 On Windows and macOS, install from `requirements.txt` without the Linux reference constraints.
-Each benchmark writes `report.json`, `reliability.png`, and `tree-shap.png`.
+Open the generated `dashboard.html` to explore site performance, feature drift, and
+calibration. The output folder also contains `report.json`, `reliability.png`, and
+`tree-shap.png`.
 See the [protocol, results, and limitations](docs/site-benchmark.md).
+
+To record parameters, metrics, and the generated reports in a local MLflow SQLite experiment,
+install the optional `requirements-tracking.txt` and pass `--mlflow`.
+
+```bash
+python -m pip install -r requirements-tracking.txt -c constraints-py312-linux.txt
+python shift_benchmark.py --mlflow --output artifacts/shift
+mlflow ui --backend-store-uri sqlite:///artifacts/mlflow/runs.db --host 127.0.0.1
+```
 
 ## Serve predictions locally
 

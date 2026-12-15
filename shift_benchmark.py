@@ -16,7 +16,9 @@ from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
 
 from advanced import fit_calibrated_model, log_odds, tree_shap
+from dashboard import write_dashboard
 from longitudinal import FEATURES, partitions
+from monitoring import distribution_shift
 from shift_simulation import simulate_site_histories
 
 LOGGER = logging.getLogger(__name__)
@@ -126,6 +128,7 @@ def evaluate_fold(
     logistic = make_pipeline(StandardScaler(), LogisticRegression(max_iter=1000))
     logistic.fit(train[FEATURES], train.target)
     validation_raw = xgb_model.predict_proba(validation[FEATURES])[:, 1]
+    validation_calibrated = calibrator.predict_proba(log_odds(validation_raw))[:, 1]
     raw = xgb_model.predict_proba(test[FEATURES])[:, 1]
     calibrated = calibrator.predict_proba(log_odds(raw))[:, 1]
     scores = {
@@ -134,10 +137,7 @@ def evaluate_fold(
             logistic.predict_proba(test[FEATURES])[:, 1],
         ),
         "xgboost_raw": (validation_raw, raw),
-        "xgboost_calibrated": (
-            calibrator.predict_proba(log_odds(validation_raw))[:, 1],
-            calibrated,
-        ),
+        "xgboost_calibrated": (validation_calibrated, calibrated),
     }
     y = test.target.to_numpy()
     metrics = {"training_rate": probability_metrics(y, np.full(len(y), train.target.mean()))}
@@ -158,6 +158,13 @@ def evaluate_fold(
             "test": test[FEATURES].mean().to_dict(),
         },
         "models": metrics,
+        "drift": {
+            "features": {
+                name: distribution_shift(train[name].to_numpy(), test[name].to_numpy())
+                for name in FEATURES
+            },
+            "calibrated_probability": distribution_shift(validation_calibrated, calibrated),
+        },
         "calibrated_minus_raw_brier": paired_brier_delta(
             test.vehicle.to_numpy(), y, raw, calibrated, seed
         ),
@@ -208,6 +215,9 @@ def main() -> None:
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--review-fraction", type=float, default=0.1)
     parser.add_argument("--no-late-change", action="store_true")
+    parser.add_argument(
+        "--mlflow", action="store_true", help="Track the run in a local SQLite store."
+    )
     parser.add_argument("--output", type=Path, default=Path("artifacts/site-benchmark"))
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s %(message)s")
@@ -229,6 +239,17 @@ def main() -> None:
     (args.output / "report.json").write_text(
         json.dumps(report, indent=2, allow_nan=False) + "\n", encoding="utf-8"
     )
+    write_dashboard(report, args.output)
+    if args.mlflow:
+        from tracking import log_benchmark
+
+        try:
+            run_id = log_benchmark(report, args.output)
+        except ModuleNotFoundError as error:
+            if error.name != "mlflow":
+                raise
+            parser.error("Install requirements-tracking.txt to enable MLflow.")
+        LOGGER.info("mlflow_run_id=%s", run_id)
     for site in report["sites"]:
         LOGGER.info(
             "site=%s events=%d rows=%d", site["site"], site["test"]["events"], site["test"]["rows"]

@@ -3,7 +3,7 @@
 ## Design
 
 The simulation assigns vehicles to six fictional site profiles. Daily workload, impact reporting
-rate, temperature, and conditional event risk vary by site. Aging, weekly usage, and seasonality
+rate, temperature, and conditional event risk vary by site. Vehicle age, weekly usage, and seasonality
 make observations within a vehicle dependent. In the shifted scenario, workload and baseline event
 log-odds change after the forecast boundary. The control keeps the same seed and removes that change.
 
@@ -66,6 +66,10 @@ included zero.
   the row count per bin and expected calibration error.
 - The paired interval resamples groups of test predictions by vehicle with the fitted
   models fixed. It reflects within-site sampling, conditional on this simulator and these fits.
+- Batch drift compares test feature distributions with historical training bins. Score drift
+  uses validation scores as its reference. Jensen–Shannon distance is zero for identical
+  binned distributions and one for disjoint distributions. A gap can reflect a different mix of
+  vehicles, a site effect, or a time change. It does not identify a cause or set an alert threshold.
 - TreeSHAP checks that the signed contributions plus the bias term reconstruct the model margin.
   The plot summarizes absolute contributions on up to 300 sampled test rows per site. The units
   are raw log-odds. Feature dependence and simulator assumptions may affect how importance is split.
