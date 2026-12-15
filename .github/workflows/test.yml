@@ -13,3 +13,4 @@ jobs:
       - run: python risk_engine.py
       - run: python longitudinal.py
       - run: python site_validation.py
+      - run: python advanced.py
