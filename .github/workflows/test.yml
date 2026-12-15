@@ -1,16 +1,49 @@
 name: Tests
-on: [push, pull_request]
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+
 jobs:
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      OMP_NUM_THREADS: "2"
+      OPENBLAS_NUM_THREADS: "2"
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
-          python-version: '3.11'
-      - run: pip install -r requirements.txt
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r requirements.txt -c constraints-py312-linux.txt
+      - run: ruff check && ruff format --check
       - run: python -m pytest -q
       - run: python risk_engine.py
       - run: python longitudinal.py
       - run: python site_validation.py
       - run: python advanced.py
+      - run: python shift_benchmark.py --output artifacts/shift
+      - run: python shift_benchmark.py --no-late-change --output artifacts/control
+      - name: Upload synthetic benchmark results
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: synthetic-site-benchmarks
+          path: |
+            artifacts/shift/
+            artifacts/control/
+          if-no-files-found: error
+      - name: Build and exercise the scoring container
+        run: |
+          docker build --tag risk-engine-ci .
+          docker run --detach --rm --name risk-engine-ci -p 127.0.0.1:8765:8000 risk-engine-ci
+          trap 'docker stop risk-engine-ci' EXIT
+          curl --fail --silent --show-error --retry 8 --retry-connrefused --retry-delay 1 \
+            http://127.0.0.1:8765/healthz
+          curl --fail --silent --show-error -X POST -H 'Content-Type: application/json' \
+            -d '{"hours_7d":36,"impacts_7d":2,"age":4.5,"temperature":42}' \
+            http://127.0.0.1:8765/v1/predict

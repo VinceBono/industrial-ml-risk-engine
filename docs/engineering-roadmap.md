@@ -6,9 +6,11 @@ This is a general industrial AI learning portfolio, not an employer-affiliated s
 |---|---|
 | Supervised learning, regularization, evaluation | Baseline and longitudinal classification; validation-only threshold selection |
 | Time series and sensor data | Simulated fleet histories; next-day labels; temporal embargo |
-| Data pipelines and labeling | Synthetic generator; explicit target construction; planned schema validation |
-| Production Python, Git, CI | Python modules, tests, GitHub Actions |
-| Model serving and monitoring | Planned FastAPI, Docker, drift metrics and experiment tracking |
+| Data pipelines and labeling | Fictional site profiles, explicit next-day target, and strict request schema |
+| Production Python, Git, CI | Python modules, automated tests, Ruff, and GitHub Actions |
+| Model serving | FastAPI, versioned native XGBoost bundles and a local Docker image recipe |
+| Model monitoring | Offline calibration and review-load diagnostics; live drift and delayed-label tracking are future work |
+| Experiment tracking | Versioned JSON reports and CI artifacts; MLflow integration is future work |
 | NLP and Hugging Face | Planned text classification with documented evaluation |
 | LLM APIs, retrieval, agents | Planned maintenance assistant with citations, abstention and retrieval evals |
 | Computer vision and PyTorch | Planned defect inspection with held-out evaluation |

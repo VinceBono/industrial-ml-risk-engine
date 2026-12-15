@@ -1,39 +1,67 @@
 # Industrial ML Risk Engine
 
-A reproducible Python demonstration of industrial vehicle impact-risk classification, motivated by manufacturing fleet telemetry. Uses entirely synthetic data; no employer data or confidential business logic.
+A synthetic research prototype for forecasting the probability of a high-severity
+vehicle impact on the next day. It tests whether a model trained on historical
+data from other sites can rank and calibrate risk at an unfamiliar facility.
+The unit of prediction is one vehicle at the end of one day.
 
-## Quick start
+## Run the benchmark
+
+Use Python 3.12 for the reference environment. On Linux x86_64, the constraints file
+reproduces the versions used for the reported experiment.
 
 ```bash
 python -m venv .venv
-# Windows: .venv\Scripts\activate
-# Linux/macOS: source .venv/bin/activate
-pip install -r requirements.txt
+# Activate with source .venv/bin/activate or .venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt -c constraints-py312-linux.txt
 python -m pytest -q
-python risk_engine.py
+python shift_benchmark.py --output artifacts/shift
+python shift_benchmark.py --no-late-change --output artifacts/control
 ```
 
-## Design
+On Windows and macOS, install from `requirements.txt` without the Linux reference constraints.
+Each benchmark writes `report.json`, `reliability.png`, and `tree-shap.png`.
+See the [protocol, results, and limitations](docs/site-benchmark.md).
 
-Generate 12,000 timestamped synthetic observations with motion hours, prior impacts, shift and vehicle age. Simulate a binary high-impact outcome for a nominal next-24-hour window. Compare scaled logistic regression and random forest on a chronological 80/20 split with a 24-hour training embargo. Save fitted models and metrics locally in `artifacts/`. Never load untrusted joblib files.
+## Serve predictions locally
 
-## Baseline evaluation
+```bash
+python model_bundle.py
+python -m uvicorn api:app --host 127.0.0.1 --port 8000
+```
 
-Run `python risk_engine.py` to regenerate metrics for the current implementation. Previously recorded metrics have not been independently reconciled against the committed source; do not use them as verified results.
+Open [the interactive API documentation](http://127.0.0.1:8000/docs) or send this JSON to
+`POST /v1/predict`. `GET /healthz` reports the loaded model version.
 
-Run `python longitudinal.py` for the new longitudinal experiment with validation-only threshold selection.
+```json
+{"hours_7d": 36, "impacts_7d": 2, "age": 4.5, "temperature": 42}
+```
 
-## Limitations
+The response includes raw and calibrated probabilities, a bundle SHA-256 version, and the synthetic
+data source. Use `RISK_MODEL_BUNDLE` to load a different trusted local bundle at startup.
 
-The generator samples independent rows, not actual longitudinal vehicle histories. The outcome is generated from an explicitly specified probability function, so these metrics demonstrate pipeline behavior only, not real-world safety prediction. This prototype must not be used to make safety or personnel decisions. Real deployment would require longitudinal data, site-aware validation, calibration, human review and independent safety validation.
+```bash
+docker build -t risk-engine .
+docker run --rm -p 127.0.0.1:8000:8000 risk-engine
+```
 
-## Roadmap
+The container trains and includes a demo model during its build. It runs as a non-root user.
+See [security and intended use](SECURITY.md) for the deployment boundary.
 
-- Simulate longitudinal vehicle histories and site effects.
-- Add validation-only threshold selection and calibration.
-- Add explainability, API serving, containerization and experiment tracking.
-- Add a dashboard and integration tests.
+## Earlier experiments
+
+| Command | Experiment |
+| --- | --- |
+| `python risk_engine.py` | Independent timestamped rows, logistic regression and random forest |
+| `python longitudinal.py` | Rolling history, time splits and validation-only F1 threshold selection |
+| `python site_validation.py` | Time and site separation with a shared site data-generating process |
+| `python advanced.py` | Separate sigmoid calibration and additive XGBoost TreeSHAP |
+
+The original `baseline_metrics.json` reproduced in GitHub Actions at commit `639c811`
+and in the reference environment. Test prevalence was 0.0908. Logistic regression and
+random forest achieved average precision of 0.2929 and 0.2577, respectively.
+These results apply to the independent-row experiment.
 
 ## License
 
-MIT. AI-assisted portfolio prototype.
+[MIT](LICENSE). The histories and labels are generated from fictional parameters in the source.
