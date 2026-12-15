@@ -20,8 +20,9 @@ python shift_benchmark.py --no-late-change --output artifacts/control
 ```
 
 On Windows and macOS, install from `requirements.txt` without the Linux reference constraints.
-Open the generated `dashboard.html` to explore site performance, feature drift, and
-calibration. The output folder also contains `report.json`, `reliability.png`, and
+Open the generated `dashboard.html` to explore site performance, feature drift,
+calibration, and both review policies. Use `--daily-review-capacity` to set the maximum
+records selected per site per day. The output folder also contains `report.json`, `reliability.png`, and
 `tree-shap.png`.
 See the [protocol, results, and limitations](docs/site-benchmark.md).
 

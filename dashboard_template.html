@@ -57,6 +57,14 @@
         <p class="detail">Jensen–Shannon distance runs from 0 for identical binned distributions to 1 for disjoint distributions. Score drift uses calibrated XGBoost.</p>
       </section>
     </div>
+    <h2>Review workload and event capture</h2>
+    <p id="review-budget" class="detail"></p>
+    <div class="table-wrap">
+      <table aria-label="Review workload and event capture">
+        <thead><tr><th scope="col">Measure</th><th scope="col">Validation cutoff</th><th scope="col">Daily capacity</th></tr></thead>
+        <tbody id="review"></tbody>
+      </table>
+    </div>
     <h2>Reliability by probability bin</h2>
     <div class="table-wrap">
       <table aria-label="Reliability by probability bin">
@@ -106,11 +114,15 @@
         `${number.format(site.test.rows)} future vehicle-days · ${site.test.events} events · ${percent.format(site.test_prevalence)} event rate`;
       fill("metrics", [
         ["Average precision", show(model.average_precision)], ["ROC AUC", show(model.roc_auc)],
-        ["Brier score", show(model.brier)], ["Expected calibration error", show(model.ece)],
-        ["Review rate", show(model.review?.review_rate, percent)],
-        ["Review precision", show(model.review?.precision, percent)],
-        ["Review recall", show(model.review?.recall, percent)]
+        ["Brier score", show(model.brier)], ["Expected calibration error", show(model.ece)]
       ]);
+      fill("review", [
+        ["Reviewed", "reviewed", number], ["Peak reviews in one day", "peak_daily_reviews", number],
+        ["Review rate", "review_rate", percent], ["Events captured", "events_captured", number],
+        ["Review precision", "precision", percent], ["Review recall", "recall", percent]
+      ].map(([label, key, format]) => [
+        label, show(model.review?.[key], format), show(model.capacity_review?.[key], format)
+      ]));
       const drift = Object.entries(site.drift.features).map(([name, value]) => [features[name], value, number]);
       drift.push(["Calibrated probability", site.drift.calibrated_probability, percent]);
       fill("drift", drift.map(([label, data, format]) => [
@@ -124,6 +136,8 @@
     }
     document.getElementById("scenario").textContent =
       `${run.vehicles} vehicles · ${run.days} days · seed ${run.seed} · ${run.late_change ? "late site change" : "control"}`;
+    document.getElementById("review-budget").textContent =
+      `${percent.format(run.validation_review_fraction)} nominal validation target · ${run.daily_review_capacity} records per site per day under the capacity policy`;
     for (const site of run.sites) siteSelect.add(new Option(site.site.replaceAll("_", " "), site.site));
     for (const [key, label] of Object.entries(models)) modelSelect.add(new Option(label, key));
     siteSelect.value = "cross_dock";

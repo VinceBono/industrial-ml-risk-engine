@@ -67,3 +67,5 @@ def test_all_sites_produce_diagnostics_on_held_out_rows():
             == (fold["test"]["rows"])
         )
         assert 0 <= fold["models"]["xgboost_calibrated"]["review"]["review_rate"] <= 1
+        capped = fold["models"]["xgboost_calibrated"]["capacity_review"]
+        assert capped["peak_daily_reviews"] == report["daily_review_capacity"]

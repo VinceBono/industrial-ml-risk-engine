@@ -35,7 +35,14 @@ def log_benchmark(report: dict[str, Any], output: Path) -> str:
     try:
         params = {
             name: report[name]
-            for name in ("seed", "days", "vehicles", "late_change", "validation_review_fraction")
+            for name in (
+                "seed",
+                "days",
+                "vehicles",
+                "late_change",
+                "validation_review_fraction",
+                "daily_review_capacity",
+            )
         }
         params.update({f"version.{name}": value for name, value in report["versions"].items()})
         client.log_batch(run_id, params=[Param(key, str(value)) for key, value in params.items()])
@@ -47,9 +54,10 @@ def log_benchmark(report: dict[str, Any], output: Path) -> str:
                 for name in ("average_precision", "roc_auc", "brier", "ece"):
                     if values[name] is not None:
                         metrics[f"{prefix}.{name}"] = values[name]
-                for name, value in values.get("review", {}).items():
-                    if value is not None:
-                        metrics[f"{prefix}.review_{name}"] = value
+                for policy in ("review", "capacity_review"):
+                    for name, value in values.get(policy, {}).items():
+                        if value is not None:
+                            metrics[f"{prefix}.{policy}_{name}"] = value
             client.log_batch(
                 run_id, metrics=[Metric(key, value, timestamp, 0) for key, value in metrics.items()]
             )

@@ -37,6 +37,11 @@ XGBoost, and XGBoost with sigmoid calibration fitted on the middle period. A mod
 is its validation score's 90th percentile by default. The report gives the actual share flagged,
 precision, and recall on the test site. Ties can change the share flagged even in validation.
 
+A second policy ranks the same scores within each site-day and selects up to three records
+by default. That is 10% of the default 30 vehicles at each site. The cap is a fixed count,
+so the selected fraction can change with incoming volume. Ties are resolved by a deterministic
+day-and-vehicle hash. Both policies select records before event labels are used to measure capture.
+
 ## Reference run
 
 Seed 42, 180 vehicles, 180 simulated days, and Python 3.12 with the Linux constraints.
@@ -57,6 +62,23 @@ target. Logistic regression ranked cross-dock events better and had a lower Brie
 (0.10576). Calibration reduced the cross-dock XGBoost Brier score by 0.000124.
 The paired vehicle bootstrap interval was −0.000213 to −0.000030. The other site intervals
 included zero.
+
+## Fixed-capacity review results
+
+The shifted cross-dock was evaluated over three seeds with the same three-record daily cap.
+Both policies below use calibrated XGBoost scores except for the last column.
+
+| Seed | Events | Cutoff reviews | Cutoff peak per day | Cutoff events captured | Capped reviews | Capped events captured | Logistic events at the same cap |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 7 | 128 | 122 | 9 | 21 | 108 | 20 | 29 |
+| 42 | 125 | 294 | 17 | 47 | 108 | 21 | 24 |
+| 123 | 106 | 603 | 23 | 79 | 108 | 19 | 16 |
+
+At seed 42 the cap increased the event share among reviewed rows from 15.99% to 19.44% and
+reduced event recall from 37.60% to 16.80%. The capped policy uses a smaller review budget,
+so compare logistic and XGBoost at the same cap when choosing a model for that workload.
+Each day’s queue assumes scores are available together. A live queue would require
+horizon-specific evaluation and a separate response model for late arrivals.
 
 ## Interpreting diagnostics
 

@@ -24,7 +24,9 @@ def test_tracking_persists_metrics_and_artifacts(tmp_path, monkeypatch):
     assert run.info.status == "FINISHED"
     assert run.data.tags["data_source"] == "synthetic"
     assert run.data.params["seed"] == "42"
+    assert run.data.params["daily_review_capacity"] == "3"
     assert "cross_dock.xgboost_calibrated.brier" in run.data.metrics
+    assert run.data.metrics["cross_dock.xgboost_calibrated.capacity_review_peak_daily_reviews"] == 3
     assert {item.path for item in client.list_artifacts(run_id)} == {
         "report.json",
         "dashboard.html",

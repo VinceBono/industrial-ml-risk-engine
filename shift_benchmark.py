@@ -19,6 +19,7 @@ from advanced import fit_calibrated_model, log_odds, tree_shap
 from dashboard import write_dashboard
 from longitudinal import FEATURES, partitions
 from monitoring import distribution_shift
+from review_queue import daily_queue_mask, summarize_reviews
 from shift_simulation import simulate_site_histories
 
 LOGGER = logging.getLogger(__name__)
@@ -79,18 +80,17 @@ def probability_metrics(y: np.ndarray, probability: np.ndarray) -> dict[str, Any
 
 
 def review_metrics(
-    y: np.ndarray, calibration: np.ndarray, test: np.ndarray, fraction: float
-) -> dict[str, float | None]:
+    y: np.ndarray,
+    calibration: np.ndarray,
+    test: np.ndarray,
+    fraction: float,
+    *,
+    days: np.ndarray | None = None,
+) -> dict[str, int | float | None]:
     """Set the review threshold on validation, then measure actual load on test."""
     threshold = float(np.quantile(calibration, 1 - fraction, method="higher"))
-    flagged = test >= threshold
     # Ties and site drift can change the realized review rate substantially.
-    return {
-        "threshold": threshold,
-        "review_rate": float(flagged.mean()),
-        "precision": float(y[flagged].mean()) if flagged.any() else None,
-        "recall": float(flagged[y == 1].mean()) if y.any() else None,
-    }
+    return {"threshold": threshold, **summarize_reviews(y, test >= threshold, days)}
 
 
 def paired_brier_delta(
@@ -121,7 +121,12 @@ def describe_partition(frame: pd.DataFrame) -> dict[str, int]:
 
 
 def evaluate_fold(
-    frame: pd.DataFrame, site: str, *, seed: int, review_fraction: float
+    frame: pd.DataFrame,
+    site: str,
+    *,
+    seed: int,
+    review_fraction: float,
+    daily_review_capacity: int = 3,
 ) -> dict[str, Any]:
     train, validation, test = site_fold(frame, site)
     xgb_model, calibrator = fit_calibrated_model(train, validation, seed=seed)
@@ -140,10 +145,15 @@ def evaluate_fold(
         "xgboost_calibrated": (validation_calibrated, calibrated),
     }
     y = test.target.to_numpy()
+    test_days = test.day.to_numpy()
     metrics = {"training_rate": probability_metrics(y, np.full(len(y), train.target.mean()))}
     for name, (validation_scores, test_scores) in scores.items():
         metrics[name] = probability_metrics(y, test_scores)
-        metrics[name]["review"] = review_metrics(y, validation_scores, test_scores, review_fraction)
+        metrics[name]["review"] = review_metrics(
+            y, validation_scores, test_scores, review_fraction, days=test_days
+        )
+        selected = daily_queue_mask(test, test_scores, daily_review_capacity)
+        metrics[name]["capacity_review"] = summarize_reviews(y, selected, test_days)
 
     sample = test[FEATURES].sample(n=min(len(test), 300), random_state=seed)
     shap = np.abs(tree_shap(xgb_model, sample)).mean(axis=0)
@@ -180,10 +190,13 @@ def run_benchmark(
     seed: int = 42,
     late_change: bool = True,
     review_fraction: float = 0.10,
+    daily_review_capacity: int = 3,
 ) -> dict[str, Any]:
     """Evaluate fixed model specifications on every held-out site and report provenance."""
     if not 0 < review_fraction < 1:
         raise ValueError("Review fraction must be between 0 and 1.")
+    if daily_review_capacity < 0:
+        raise ValueError("Daily review capacity must be nonnegative.")
     frame = simulate_site_histories(
         days=days, vehicles=vehicles, seed=seed, late_change=late_change
     )
@@ -195,6 +208,7 @@ def run_benchmark(
         "vehicles": vehicles,
         "late_change": late_change,
         "validation_review_fraction": review_fraction,
+        "daily_review_capacity": daily_review_capacity,
         "versions": {
             "numpy": version("numpy"),
             "pandas": version("pandas"),
@@ -202,7 +216,13 @@ def run_benchmark(
             "xgboost": xgb.__version__,
         },
         "sites": [
-            evaluate_fold(frame, site, seed=seed, review_fraction=review_fraction)
+            evaluate_fold(
+                frame,
+                site,
+                seed=seed,
+                review_fraction=review_fraction,
+                daily_review_capacity=daily_review_capacity,
+            )
             for site in sorted(frame.site.unique())
         ],
     }
@@ -214,6 +234,12 @@ def main() -> None:
     parser.add_argument("--vehicles", type=int, default=180)
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--review-fraction", type=float, default=0.1)
+    parser.add_argument(
+        "--daily-review-capacity",
+        type=int,
+        default=3,
+        help="Maximum vehicle records per site per day for the fixed-capacity policy.",
+    )
     parser.add_argument("--no-late-change", action="store_true")
     parser.add_argument(
         "--mlflow", action="store_true", help="Track the run in a local SQLite store."
@@ -228,6 +254,7 @@ def main() -> None:
             seed=args.seed,
             late_change=not args.no_late_change,
             review_fraction=args.review_fraction,
+            daily_review_capacity=args.daily_review_capacity,
         )
     except ValueError as error:
         parser.error(str(error))
