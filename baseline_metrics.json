@@ -1,0 +1,17 @@
+{
+  "test_prevalence": 0.09083333333333334,
+  "train_rows": 9576,
+  "test_rows": 2400,
+  "models": {
+    "logistic": {
+      "average_precision": 0.2928992599587038,
+      "roc_auc": 0.7652582850511693,
+      "f1_at_0.5": 0.05217391304347826
+    },
+    "random_forest": {
+      "average_precision": 0.25767093166149874,
+      "roc_auc": 0.736118702646339,
+      "f1_at_0.5": 0.10084033613445378
+    }
+  }
+}
