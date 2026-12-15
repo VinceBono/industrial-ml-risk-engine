@@ -17,14 +17,11 @@ python risk_engine.py
 
 Generate 12,000 timestamped synthetic observations with motion hours, prior impacts, shift and vehicle age. Simulate a binary high-impact outcome for a nominal next-24-hour window. Compare scaled logistic regression and random forest on a chronological 80/20 split with a 24-hour training embargo. Save fitted models and metrics locally in `artifacts/`. Never load untrusted joblib files.
 
-## Measured baseline
+## Baseline evaluation
 
-| Model | Average precision | ROC-AUC | F1 at 0.5 |
-|---|---:|---:|---:|
-| Logistic regression | 0.293 | 0.765 | 0.052 |
-| Random forest | 0.258 | 0.736 | 0.101 |
+Run `python risk_engine.py` to regenerate metrics for the current implementation. Previously recorded metrics have not been independently reconciled against the committed source; do not use them as verified results.
 
-Test prevalence: 9.08%. Average precision for random ranking is approximately prevalence. The low F1 values show why a default threshold warrants investigation. No threshold tuning was performed on the test set. See `baseline_metrics.json` for the recorded local run.
+Run `python longitudinal.py` for the new longitudinal experiment with validation-only threshold selection.
 
 ## Limitations
 
