@@ -221,3 +221,9 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Local ML artifacts
+artifacts/
+mlruns/
+.env.*
+!.env.example
