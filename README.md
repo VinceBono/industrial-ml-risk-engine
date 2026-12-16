@@ -26,6 +26,10 @@ records selected per site per day. The output folder also contains `report.json`
 `tree-shap.png`.
 See the [protocol, results, and limitations](docs/site-benchmark.md).
 
+Use `python shift_benchmark.py --replay-late-scores` to compare batch queue policies under
+simulated delivery delays. The report counts score-day reviews separately from later
+follow-ups and applies the same daily capacity to both models. [Late score replay](docs/late-score-replay.md).
+
 To record parameters, metrics, and the generated reports in a local MLflow SQLite experiment,
 install the optional `requirements-tracking.txt` and pass `--mlflow`.
 

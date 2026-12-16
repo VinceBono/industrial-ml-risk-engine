@@ -19,6 +19,7 @@ from advanced import fit_calibrated_model, log_odds, tree_shap
 from dashboard import write_dashboard
 from longitudinal import FEATURES, partitions
 from monitoring import distribution_shift
+from queue_arrivals import evaluate_arrival_replay
 from review_queue import daily_queue_mask, summarize_reviews
 from shift_simulation import simulate_site_histories
 
@@ -127,6 +128,7 @@ def evaluate_fold(
     seed: int,
     review_fraction: float,
     daily_review_capacity: int = 3,
+    replay_late_scores: bool = False,
 ) -> dict[str, Any]:
     train, validation, test = site_fold(frame, site)
     xgb_model, calibrator = fit_calibrated_model(train, validation, seed=seed)
@@ -157,7 +159,7 @@ def evaluate_fold(
 
     sample = test[FEATURES].sample(n=min(len(test), 300), random_state=seed)
     shap = np.abs(tree_shap(xgb_model, sample)).mean(axis=0)
-    return {
+    report = {
         "site": site,
         "training": describe_partition(train),
         "calibration": describe_partition(validation),
@@ -181,6 +183,14 @@ def evaluate_fold(
         "shap_sample_rows": len(sample),
         "mean_absolute_shap_raw_margin": dict(zip(FEATURES, shap.astype(float).tolist())),
     }
+    if replay_late_scores:
+        report["arrival_replay"] = evaluate_arrival_replay(
+            test,
+            {name: scores[name][1] for name in ("logistic", "xgboost_calibrated")},
+            daily_review_capacity,
+            seed,
+        )
+    return report
 
 
 def run_benchmark(
@@ -191,6 +201,7 @@ def run_benchmark(
     late_change: bool = True,
     review_fraction: float = 0.10,
     daily_review_capacity: int = 3,
+    replay_late_scores: bool = False,
 ) -> dict[str, Any]:
     """Evaluate fixed model specifications on every held-out site and report provenance."""
     if not 0 < review_fraction < 1:
@@ -222,6 +233,7 @@ def run_benchmark(
                 seed=seed,
                 review_fraction=review_fraction,
                 daily_review_capacity=daily_review_capacity,
+                replay_late_scores=replay_late_scores,
             )
             for site in sorted(frame.site.unique())
         ],
@@ -242,6 +254,11 @@ def main() -> None:
     )
     parser.add_argument("--no-late-change", action="store_true")
     parser.add_argument(
+        "--replay-late-scores",
+        action="store_true",
+        help="Measure how score delivery delays affect the fixed-capacity review queue.",
+    )
+    parser.add_argument(
         "--mlflow", action="store_true", help="Track the run in a local SQLite store."
     )
     parser.add_argument("--output", type=Path, default=Path("artifacts/site-benchmark"))
@@ -255,6 +272,7 @@ def main() -> None:
             late_change=not args.no_late_change,
             review_fraction=args.review_fraction,
             daily_review_capacity=args.daily_review_capacity,
+            replay_late_scores=args.replay_late_scores,
         )
     except ValueError as error:
         parser.error(str(error))

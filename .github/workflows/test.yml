@@ -29,6 +29,11 @@ jobs:
       - run: python advanced.py
       - run: python shift_benchmark.py --output artifacts/shift
       - run: python shift_benchmark.py --no-late-change --output artifacts/control
+      - name: Run late score replays
+        run: |
+          for seed in 42 7 123; do
+            python shift_benchmark.py --seed "$seed" --replay-late-scores --output "artifacts/late-scores/$seed"
+          done
       - name: Upload synthetic benchmark results
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
@@ -36,6 +41,7 @@ jobs:
           path: |
             artifacts/shift/
             artifacts/control/
+            artifacts/late-scores/
           if-no-files-found: error
       - name: Build and exercise the scoring container
         run: |

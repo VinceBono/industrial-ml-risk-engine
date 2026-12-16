@@ -77,8 +77,9 @@ Both policies below use calibrated XGBoost scores except for the last column.
 At seed 42 the cap increased the event share among reviewed rows from 15.99% to 19.44% and
 reduced event recall from 37.60% to 16.80%. The capped policy uses a smaller review budget,
 so compare logistic and XGBoost at the same cap when choosing a model for that workload.
-Each day’s queue assumes scores are available together. A live queue would require
-horizon-specific evaluation and a separate response model for late arrivals.
+Each day's original queue assumes scores are available together. The optional
+[late-score replay](late-score-replay.md) measures the effect of delivery timing while
+holding the score and review capacity fixed.
 
 ## Interpreting diagnostics
 
