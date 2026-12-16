@@ -1,4 +1,5 @@
 """Evaluate generalization to unseen simulated sites and future days."""
+
 import json
 
 from sklearn.linear_model import LogisticRegression
@@ -31,15 +32,19 @@ def evaluate_sites() -> list[dict]:
         probability = model.predict_proba(test[FEATURES])[:, 1]
         # A constant probability estimated on training data is a useful reference.
         reference = [float(train.target.mean())] * len(test)
-        results.append({
-            "site": int(site),
-            "test_rows": len(test),
-            "prevalence": float(test.target.mean()),
-            "average_precision": float(average_precision_score(test.target, probability)),
-            "roc_auc": float(roc_auc_score(test.target, probability)) if test.target.nunique() == 2 else None,
-            "brier": float(brier_score_loss(test.target, probability)),
-            "reference_brier": float(brier_score_loss(test.target, reference)),
-        })
+        results.append(
+            {
+                "site": int(site),
+                "test_rows": len(test),
+                "prevalence": float(test.target.mean()),
+                "average_precision": float(average_precision_score(test.target, probability)),
+                "roc_auc": float(roc_auc_score(test.target, probability))
+                if test.target.nunique() == 2
+                else None,
+                "brier": float(brier_score_loss(test.target, probability)),
+                "reference_brier": float(brier_score_loss(test.target, reference)),
+            }
+        )
     return results
 
 
