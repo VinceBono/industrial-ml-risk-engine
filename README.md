@@ -30,6 +30,10 @@ Use `python shift_benchmark.py --replay-late-scores` to compare batch queue poli
 simulated delivery delays. The report counts score-day reviews separately from later
 follow-ups and applies the same daily capacity to both models. [Late score replay](docs/late-score-replay.md).
 
+Use `python replay_score_log.py examples/score-log.csv --timezone America/New_York`
+to replay a timestamped score log with per-site capacity and a local review cutoff.
+[CSV contract and timestamp rules](docs/score-log-replay.md).
+
 To record parameters, metrics, and the generated reports in a local MLflow SQLite experiment,
 install the optional `requirements-tracking.txt` and pass `--mlflow`.
 

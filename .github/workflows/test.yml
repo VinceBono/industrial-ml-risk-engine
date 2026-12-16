@@ -27,6 +27,7 @@ jobs:
       - run: python longitudinal.py
       - run: python site_validation.py
       - run: python advanced.py
+      - run: python replay_score_log.py examples/score-log.csv --timezone America/New_York --capacity 1 --output artifacts/score-log.json
       - run: python shift_benchmark.py --output artifacts/shift
       - run: python shift_benchmark.py --no-late-change --output artifacts/control
       - name: Run late score replays
@@ -42,6 +43,7 @@ jobs:
             artifacts/shift/
             artifacts/control/
             artifacts/late-scores/
+            artifacts/score-log.json
           if-no-files-found: error
       - name: Build and exercise the scoring container
         run: |
